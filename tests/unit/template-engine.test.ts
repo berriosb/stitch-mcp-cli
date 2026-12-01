@@ -39,6 +39,8 @@ describe("template-engine", () => {
 
       expect(result).toContain("<template>");
       expect(result).toContain("<script setup lang=\"ts\">");
+      expect(result).toContain("<style scoped>");
+      expect(result.indexOf("</template>")).toBeLessThan(result.indexOf("<style scoped>"));
       expect(result).toContain("class=\"test-component\"");
     });
 
@@ -50,7 +52,8 @@ describe("template-engine", () => {
         css: basicCss,
       });
 
-      expect(result).toContain("<script setup lang=\"ts\">");
+      expect(result).toContain("<script lang=\"ts\">");
+      expect(result).not.toContain("<script setup");
       expect(result).toContain("<style>");
       expect(result).toContain("class=\"testcomponent");
     });
@@ -80,8 +83,8 @@ describe("template-engine", () => {
       expect(result).not.toContain("className=\"undefined\"");
     });
 
-    it("should convert for attribute to htmlFor", async () => {
-      const htmlWithFor = '<label for="email">Email</label><input id="email" />';
+    it("should convert for attribute to htmlFor without mutating plain text", async () => {
+      const htmlWithFor = '<p>info for=users</p><label for="email">Email</label><input id="email" />';
       
       const result = await transformToFramework({
         framework: "react",
@@ -89,8 +92,19 @@ describe("template-engine", () => {
         html: htmlWithFor,
       });
 
-      expect(result).toContain("htmlFor=");
-      expect(result).not.toContain('for="email"');
+      expect(result).toContain('htmlFor="email"');
+      expect(result).toContain("info for=users");
+    });
+
+    it("should support sveltekit by generating a Svelte 5 component", async () => {
+      const result = await transformToFramework({
+        framework: "sveltekit",
+        componentName: "KitScreen",
+        html: basicHtml,
+      });
+
+      expect(result).toContain('<script lang="ts">');
+      expect(result).not.toContain("<script setup");
     });
   });
 });

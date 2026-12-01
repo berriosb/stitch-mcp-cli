@@ -27,7 +27,14 @@ const CONFIG_DIR = path.join(os.homedir(), ".stitch-mcp-cli");
 const CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
 const KEY_FILE = path.join(CONFIG_DIR, ".key");
 
+function ensureConfigDir(): void {
+  if (!fs.existsSync(CONFIG_DIR)) {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+  }
+}
+
 function getOrCreateKey(): Buffer {
+  ensureConfigDir();
   if (fs.existsSync(KEY_FILE)) {
     return fs.readFileSync(KEY_FILE);
   }
@@ -104,19 +111,15 @@ export function loadSecureConfig(): { apiKey?: string } {
 }
 
 export function saveConfig(config: Config): void {
-  if (!fs.existsSync(CONFIG_DIR)) {
-    fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  }
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  ensureConfigDir();
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
 }
 
 export function saveSecureConfig(apiKey: string): void {
-  if (!fs.existsSync(CONFIG_DIR)) {
-    fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  }
+  ensureConfigDir();
   const { encrypted, iv, tag, salt } = encrypt(apiKey);
   const config: SecureConfig = { encryptedApiKey: encrypted, iv, tag, salt };
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
 }
 
 export function getConfigPath(): string {

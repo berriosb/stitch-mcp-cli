@@ -3,27 +3,52 @@ import path from "path";
 import os from "os";
 import readline from "readline";
 import { execSync } from "child_process";
+import { fileURLToPath } from "url";
 import { getConfigPath } from "../lib/config.js";
 
-interface Editor {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export interface Editor {
   name: string;
   cmd: string;
   configPath: string;
-  format: "json" | "toml" | "opencode";
+  format: "json" | "vscode" | "zed" | "toml" | "opencode";
 }
 
-const EDITORS: Editor[] = [
-  { name: "Cursor", cmd: "cursor", configPath: ".cursor/mcp.json", format: "json" },
-  { name: "Claude Code", cmd: "claude", configPath: ".claude/claude_desktop_config.json", format: "json" },
-  { name: "VS Code", cmd: "code", configPath: ".config/Code/User/global.json", format: "json" },
-  { name: "OpenCode", cmd: "opencode", configPath: ".config/opencode/opencode.json", format: "opencode" },
-  { name: "Kilo Code", cmd: "kilo", configPath: ".config/kilo/opencode.json", format: "opencode" },
-  { name: "Antigravity", cmd: "antigravity", configPath: ".antigravity/mcp_config.json", format: "json" },
-  { name: "Codex CLI", cmd: "codex", configPath: ".codex/config.toml", format: "toml" },
-];
+function getVsCodeMcpPath(): string {
+  if (process.platform === "darwin") {
+    return "Library/Application Support/Code/User/mcp.json";
+  }
+  if (process.platform === "win32") {
+    return "AppData/Roaming/Code/User/mcp.json";
+  }
+  return ".config/Code/User/mcp.json";
+}
+
+function getAntigravityMcpPath(): string {
+  const modernPath = path.join(os.homedir(), ".gemini", "config", "mcp_config.json");
+  if (fs.existsSync(modernPath)) {
+    return ".gemini/config/mcp_config.json";
+  }
+  return ".gemini/antigravity/mcp_config.json";
+}
+
+export function getSupportedEditors(): Editor[] {
+  return [
+    { name: "Cursor", cmd: "cursor", configPath: ".cursor/mcp.json", format: "json" },
+    { name: "Claude Code", cmd: "claude", configPath: ".claude.json", format: "json" },
+    { name: "VS Code", cmd: "code", configPath: getVsCodeMcpPath(), format: "vscode" },
+    { name: "OpenCode", cmd: "opencode", configPath: ".config/opencode/opencode.json", format: "opencode" },
+    { name: "Kilo Code", cmd: "kilo", configPath: ".config/kilo/opencode.json", format: "opencode" },
+    { name: "Antigravity", cmd: "antigravity", configPath: getAntigravityMcpPath(), format: "json" },
+    { name: "Codex CLI", cmd: "codex", configPath: ".codex/config.toml", format: "toml" },
+    { name: "Zed", cmd: "zed", configPath: ".config/zed/settings.json", format: "zed" },
+    { name: "Gemini CLI", cmd: "gemini", configPath: ".gemini/settings.json", format: "json" },
+  ];
+}
 
 function detectEditors(): Editor[] {
-  return EDITORS.filter((editor) => {
+  return getSupportedEditors().filter((editor) => {
     try {
       execSync(`${editor.cmd} --version`, { stdio: "ignore" });
       return true;
@@ -33,42 +58,11 @@ function detectEditors(): Editor[] {
   });
 }
 
-function getMcpConfig(editor: Editor): string {
-  if (editor.format === "toml") {
-    return `\n[[mcp_servers.stitch]]
-command = "npx"
-args = ["stitch-mcp-cli"]
-`;
-  }
-
-  if (editor.format === "opencode") {
-    return JSON.stringify({
-      $schema: "https://opencode.ai/config.json",
-      mcp: {
-        stitch: {
-          type: "local",
-          command: ["npx", "stitch-mcp-cli"],
-          enabled: true,
-        },
-      },
-    }, null, 2);
-  }
-
-  return JSON.stringify({
-    mcpServers: {
-      stitch: {
-        command: "npx",
-        args: ["stitch-mcp-cli"],
-      },
-    },
-  }, null, 2);
-}
-
 const SKILL_NAME = "stitch-design-taste";
 const AGENTS_SKILLS_DIR = path.join(os.homedir(), ".agents", "skills");
 const SKILL_TARGET_DIR = path.join(AGENTS_SKILLS_DIR, SKILL_NAME);
 
-function getSkillSourcePath(): string | null {
+export function getSkillSourcePath(): string | null {
   const candidates = [
     path.join(__dirname, "..", "..", "skills", SKILL_NAME, "SKILL.md"),
     path.join(process.cwd(), "skills", SKILL_NAME, "SKILL.md"),
@@ -126,7 +120,92 @@ function promptMode(): Promise<"mcp" | "mcp+skill"> {
   });
 }
 
-export async function setup(options: { editor?: string; verbose?: boolean }) {
+function readJsonFileSafe(filePath: string): Record<string, unknown> {
+  if (!fs.existsSync(filePath)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf-8"));
+  } catch {
+    return {};
+  }
+}
+
+export function writeEditorConfig(editor: Editor, homeDir = os.homedir()): string {
+  const editorConfigPath = path.join(homeDir, editor.configPath);
+  const configDir = path.dirname(editorConfigPath);
+
+  if (!fs.existsSync(configDir)) {
+    fs.mkdirSync(configDir, { recursive: true });
+  }
+
+  if (editor.format === "json") {
+    const existingConfig = readJsonFileSafe(editorConfigPath);
+    const mcpServers = (existingConfig.mcpServers as Record<string, unknown>) || {};
+    mcpServers.stitch = {
+      command: "npx",
+      args: ["stitch-mcp-cli", "mcp"],
+    };
+    existingConfig.mcpServers = mcpServers;
+    fs.writeFileSync(editorConfigPath, JSON.stringify(existingConfig, null, 2));
+  } else if (editor.format === "vscode") {
+    const existingConfig = readJsonFileSafe(editorConfigPath);
+    const servers = (existingConfig.servers as Record<string, unknown>) || {};
+    servers.stitch = {
+      type: "stdio",
+      command: "npx",
+      args: ["stitch-mcp-cli", "mcp"],
+    };
+    existingConfig.servers = servers;
+    fs.writeFileSync(editorConfigPath, JSON.stringify(existingConfig, null, 2));
+  } else if (editor.format === "zed") {
+    const existingConfig = readJsonFileSafe(editorConfigPath);
+    const contextServers = (existingConfig.context_servers as Record<string, unknown>) || {};
+    contextServers.stitch = {
+      command: {
+        path: "npx",
+        args: ["stitch-mcp-cli", "mcp"],
+      },
+    };
+    existingConfig.context_servers = contextServers;
+    fs.writeFileSync(editorConfigPath, JSON.stringify(existingConfig, null, 2));
+  } else if (editor.format === "opencode") {
+    const existingConfig = readJsonFileSafe(editorConfigPath);
+    delete existingConfig.mcpServers;
+
+    const mcp = (existingConfig.mcp as Record<string, unknown>) || {};
+    mcp.stitch = {
+      type: "local",
+      command: ["npx", "stitch-mcp-cli", "mcp"],
+      enabled: true,
+    };
+    existingConfig.mcp = mcp;
+
+    if (!existingConfig.$schema) {
+      existingConfig.$schema = "https://opencode.ai/config.json";
+    }
+
+    fs.writeFileSync(editorConfigPath, JSON.stringify(existingConfig, null, 2));
+  } else {
+    const tomlSection = [
+      "",
+      "[mcp_servers.stitch]",
+      'command = "npx"',
+      'args = ["stitch-mcp-cli", "mcp"]',
+      "",
+    ].join("\n");
+
+    if (fs.existsSync(editorConfigPath)) {
+      const existing = fs.readFileSync(editorConfigPath, "utf-8");
+      const cleaned = existing.replace(/\n?\[\[?mcp_servers\.stitch\]\]?[\s\S]*?(?=\n\[|$)/g, "");
+      fs.writeFileSync(editorConfigPath, cleaned + tomlSection);
+    } else {
+      fs.writeFileSync(editorConfigPath, tomlSection);
+    }
+  }
+
+  return editorConfigPath;
+}
+
+export async function setup(options: { editor?: string; verbose?: boolean; skill?: boolean } = {}) {
   if (fs.existsSync(getConfigPath())) {
     console.log("i Usando API key de ~/.stitch-mcp-cli/config.json (encriptada)");
   }
@@ -141,7 +220,7 @@ export async function setup(options: { editor?: string; verbose?: boolean }) {
       mcpServers: {
         stitch: {
           command: "npx",
-          args: ["stitch-mcp-cli"],
+          args: ["stitch-mcp-cli", "mcp"],
         },
       },
     }, null, 2));
@@ -149,17 +228,25 @@ export async function setup(options: { editor?: string; verbose?: boolean }) {
   }
 
   const targetEditors = options.editor
-    ? detected.filter((e) => e.name.toLowerCase() === options.editor!.toLowerCase())
+    ? detected.filter(
+        (e) =>
+          e.name.toLowerCase() === options.editor!.toLowerCase() ||
+          e.cmd.toLowerCase() === options.editor!.toLowerCase()
+      )
     : detected;
 
   if (targetEditors.length === 0) {
     console.log(`Editor "${options.editor}" no detectado. IDEs detectados:`);
-    detected.forEach((e) => console.log(`  - ${e.name}`));
+    detected.forEach((e) => console.log(`  - ${e.name} (${e.cmd})`));
     return;
   }
 
   let mode: "mcp" | "mcp+skill" = "mcp";
-  if (process.stdin.isTTY && !isSkillInstalled()) {
+  if (options.skill === true) {
+    mode = "mcp+skill";
+  } else if (options.skill === false) {
+    mode = "mcp";
+  } else if (process.stdin.isTTY && !isSkillInstalled()) {
     mode = await promptMode();
   } else if (isSkillInstalled()) {
     console.log("i Skill stitch-design-taste ya instalada en ~/.agents/skills/");
@@ -168,74 +255,7 @@ export async function setup(options: { editor?: string; verbose?: boolean }) {
   let configured = 0;
 
   for (const editor of targetEditors) {
-    const editorConfigPath = path.join(os.homedir(), editor.configPath);
-    const configDir = path.dirname(editorConfigPath);
-
-    if (!fs.existsSync(configDir)) {
-      fs.mkdirSync(configDir, { recursive: true });
-    }
-
-    if (editor.format === "json") {
-      let existingConfig: Record<string, unknown> = {};
-      if (fs.existsSync(editorConfigPath)) {
-        try {
-          existingConfig = JSON.parse(fs.readFileSync(editorConfigPath, "utf-8"));
-        } catch {
-          existingConfig = {};
-        }
-      }
-
-      const mcpServers = (existingConfig.mcpServers as Record<string, unknown>) || {};
-      mcpServers.stitch = {
-        command: "npx",
-        args: ["stitch-mcp-cli"],
-      };
-      existingConfig.mcpServers = mcpServers;
-
-      fs.writeFileSync(editorConfigPath, JSON.stringify(existingConfig, null, 2));
-    } else if (editor.format === "opencode") {
-      let existingConfig: Record<string, unknown> = {};
-      if (fs.existsSync(editorConfigPath)) {
-        try {
-          existingConfig = JSON.parse(fs.readFileSync(editorConfigPath, "utf-8"));
-        } catch {
-          existingConfig = {};
-        }
-      }
-
-      delete existingConfig.mcpServers;
-
-      const mcp = (existingConfig.mcp as Record<string, unknown>) || {};
-      mcp.stitch = {
-        type: "local",
-        command: ["npx", "stitch-mcp-cli"],
-        enabled: true,
-      };
-      existingConfig.mcp = mcp;
-
-      if (!existingConfig.$schema) {
-        existingConfig.$schema = "https://opencode.ai/config.json";
-      }
-
-      fs.writeFileSync(editorConfigPath, JSON.stringify(existingConfig, null, 2));
-    } else {
-      const tomlSection = [
-        "",
-        "[mcp_servers.stitch]",
-        'command = "npx"',
-        'args = ["stitch-mcp-cli"]',
-        "",
-      ].join("\n");
-      
-      if (fs.existsSync(editorConfigPath)) {
-        const existing = fs.readFileSync(editorConfigPath, "utf-8");
-        const cleaned = existing.replace(/\n?\[\[?mcp_servers\.stitch\]\]?[\s\S]*?(?=\n\[|$)/g, "");
-        fs.writeFileSync(editorConfigPath, cleaned + tomlSection);
-      } else {
-        fs.writeFileSync(editorConfigPath, tomlSection);
-      }
-    }
-
+    const editorConfigPath = writeEditorConfig(editor);
     configured++;
     if (options.verbose) {
       console.log(`OK ${editor.name}: ${editorConfigPath}`);

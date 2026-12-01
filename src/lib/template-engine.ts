@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "url";
 import ejs from "ejs";
 import { isValidFramework } from "./framework-mapper.js";
 import { loadConfig } from "./config.js";
@@ -53,7 +54,8 @@ function getUserTemplatePath(framework: string): string | null {
 
 export async function transformToFramework(options: TransformOptions): Promise<string> {
   const { framework, componentName, html, css } = options;
-  const fw = framework.toLowerCase();
+  const rawFw = framework.toLowerCase();
+  const fw = rawFw === "sveltekit" ? "svelte" : rawFw;
 
   if (!isValidFramework(fw)) {
     throw new Error(`Framework no soportado: ${framework}`);
@@ -92,7 +94,6 @@ export function ${name}({ className = '' }: ${name}Props) {
       const componentNameKebab = name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
       return `<template>
   <div class="${componentNameKebab}">
-    <style>${css || ""}</style>
     ${html}
   </div>
 </template>
@@ -106,10 +107,14 @@ withDefaults(defineProps<Props>(), {
   className: '',
 });
 </script>
+
+<style scoped>
+${css || ""}
+</style>
 `;
     }
     case "svelte":
-      return `<script setup lang="ts">
+      return `<script lang="ts">
 interface Props {
   className?: string;
 }
@@ -141,7 +146,6 @@ ${css || ""}
       const componentNameKebab = name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
       return `<template>
   <div class="${componentNameKebab}">
-    <style>${css || ""}</style>
     ${html}
   </div>
 </template>
@@ -155,6 +159,10 @@ withDefaults(defineProps<Props>(), {
   className: '',
 });
 </script>
+
+<style scoped>
+${css || ""}
+</style>
 `;
     }
     case "solid": {
@@ -182,11 +190,10 @@ export const ${name}: Component<${name}Props> = (props): JSX.Element => {
   selector: 'app-${componentNameKebab}',
   template: \`
     <div class="${name.toLowerCase()}">
-      <style>${css || ""}</style>
       ${html}
     </div>
   \`,
-  styles: [],
+  styles: [${css ? `\`${escapeCss(css)}\`` : ""}],
   standalone: true
 })
 export class ${name}Component {
@@ -201,12 +208,16 @@ export class ${name}Component {
 }
 
 function htmlToJsx(html: string): string {
-  return html
-    .replace(/class=/g, "className=")
-    .replace(/for=/g, "htmlFor=")
-    .replace(/onclick=/g, "onClick=")
-    .replace(/onchange=/g, "onChange=")
-    .replace(/ondoubleclick=/g, "onDoubleClick=");
+  return html.replace(/<([a-zA-Z][\w:-]*)(\s[^>]*)?>/g, (_match, tag: string, attrs = "") => {
+    if (!attrs) return `<${tag}>`;
+    const jsxAttrs = attrs
+      .replace(/(?<=\s)class=/g, "className=")
+      .replace(/(?<=\s)for=/g, "htmlFor=")
+      .replace(/(?<=\s)onclick=/gi, "onClick=")
+      .replace(/(?<=\s)onchange=/gi, "onChange=")
+      .replace(/(?<=\s)ondoubleclick=/gi, "onDoubleClick=");
+    return `<${tag}${jsxAttrs}>`;
+  });
 }
 
 function escapeCss(css: string): string {
@@ -214,13 +225,18 @@ function escapeCss(css: string): string {
 }
 
 function getStorybookTemplatePath(framework: string): string | null {
-  const userTemplate = getUserTemplatePath(framework);
-  if (userTemplate) return userTemplate;
   const rel = STORYBOOK_TEMPLATE_MAP[framework];
   if (!rel) return null;
+  const config = loadConfig();
+  if (config.templateDir) {
+    const userStoryTemplate = path.join(config.templateDir, rel);
+    if (fs.existsSync(userStoryTemplate)) {
+      return userStoryTemplate;
+    }
+  }
   // Resolve relative to the package root so it works both in src and dist
   const url = new URL(`../templates/${rel}`, import.meta.url);
-  return url.pathname;
+  return fileURLToPath(url);
 }
 
 export function isStorybookSupportedFramework(framework: string): boolean {

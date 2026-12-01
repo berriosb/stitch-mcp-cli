@@ -17,7 +17,7 @@
   "packageManager": "pnpm@10.23.0",
   "scripts": {
     "dev": "tsx watch src/bin/cli.ts",
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-templates.mjs",
     "start": "node dist/bin/cli.js",
     "mcp": "node dist/index.js",
     "mcp:http": "node dist/http-server.js",
@@ -71,9 +71,9 @@
   },
   "dependencies": {
     "@google/stitch-sdk": "^0.3.5",
-    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^12.1.0",
-    "dotenv": "^16.4.5",
+    "dotenv": "^16.6.1",
     "ejs": "^3.1.10",
     "express": "5.2.1",
     "pino": "10.3.1",
@@ -81,17 +81,22 @@
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "better-sqlite3": "^11.7.0"
+    "better-sqlite3": "^11.10.0"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.11",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/ejs": "^3.1.5",
     "@types/express": "5.0.6",
-    "@types/node": "^22.10.0",
+    "@types/node": "^22.20.7",
     "standard-version": "9.5.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vite": "^6.4.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
     "vitest": "^4.1.12"
+  },
+  "pnpm": {
+    "overrides": {
+      "pino-pretty>strip-json-comments": "5.0.3"
+    }
   }
 }

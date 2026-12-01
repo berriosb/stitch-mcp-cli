@@ -2,7 +2,7 @@
 
 **CLI + MCP Server para Google Stitch con scaffolding multi-framework**
 
-![Version](https://img.shields.io/badge/version-0.1.5-blue)
+![Version](https://img.shields.io/badge/version-0.2.4-blue)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-green)
 ![pnpm](https://img.shields.io/badge/pnpm-10.23.0-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -10,14 +10,14 @@
 ## Características
 
 - ⚡ **Setup en 30 segundos** - Solo necesitas una API key
-- 🔐 **Seguridad** - API key encriptada con AES-256-GCM
-- 🎨 **Scaffolding universal** - Exporta a React, Vue, Svelte, Next.js, y más
-- 👀 **Watch mode** - Sincronización continua cuando cambia el diseño
+- 🔐 **Almacenamiento local restringido** - API key cifrada con AES-256-GCM en `~/.stitch-mcp-cli/config.json` con permisos `0600` (directorio `0700`)
+- 🎨 **Scaffolding universal** - Exporta a React, Vue, Svelte, Next.js, Nuxt, Solid, Angular, Vanilla HTML y Storybook
+- 👀 **Watch mode** - Sincronización continua por hash de contenido cuando cambia el diseño
 - 💾 **Offline cache** - Trabaja sin conexión con proyectos cacheados
-- 🔧 **Multi-IDE** - Configura automáticamente Cursor, Claude Code, VS Code, OpenCode, Antigravity, Codex CLI
+- 🔧 **Multi-IDE** - Configura automáticamente Cursor, Claude Code, VS Code, OpenCode, Kilo Code, Antigravity, Codex CLI, Zed y Gemini CLI
 - 🧪 **Evaluaciones MCP** - Benchmark tools para LLMs
-- 📡 **HTTP + stdio** - Dos transportes MCP disponibles
-- 🚦 **Rate limiting** - 60 req/min para evitar bloqueos
+- 📡 **HTTP + stdio** - Dos transportes MCP disponibles (con protección contra DNS rebinding y Bearer token opcional en HTTP)
+- 🚦 **Rate limiting** - Control de peticiones en memoria
 - 📝 **Logging estructurado** - Pino logger con niveles configurables
 - ✅ **TypeScript strict** - Tipado completo y verificado
 
@@ -33,7 +33,7 @@ npm install -g stitch-mcp-cli
 # O con npx (sin instalar)
 npx stitch-mcp-cli auth --api-key TU_API_KEY
 
-# 2. Configurar API key (encriptada automáticamente)
+# 2. Configurar API key
 stitch-mcp-cli auth --api-key TU_API_KEY
 
 # 3. Configurar IDEs
@@ -53,27 +53,31 @@ El CLI también funciona como **MCP Server** para integrar con AI coding agents:
 # Modo stdio (local) - Para IDEs
 stitch-mcp-cli mcp
 
-# Modo HTTP (remoto) - Puerto 3100 por defecto
+# Modo HTTP (Streamable HTTP) - Puerto 3100 por defecto
 stitch-mcp-cli mcp:http
 
-# Puerto personalizado
-MCP_PORT=8080 stitch-mcp-cli mcp:http
-
-# Host personalizado
-MCP_HOST=0.0.0.0 MCP_PORT=8080 stitch-mcp-cli mcp:http
+# Puerto y host personalizados (con Bearer token recomendado para hosts no locales)
+MCP_HOST=0.0.0.0 MCP_PORT=8080 MCP_AUTH_TOKEN=tu-secreto stitch-mcp-cli mcp:http
 ```
 
 ### Tools disponibles en MCP:
 
 | Tool | Parámetros | Descripción |
 |------|------------|-------------|
-| `stitch_list_projects` | `search?: string`, `offline?: boolean` | Lista proyectos (con búsqueda) |
-| `stitch_generate_screen` | `prompt: string`, `projectId: string`, `device?: 'mobile'\|'desktop'` | Genera pantalla desde prompt |
-| `stitch_sync_screen` | `projectId: string`, `screenId?: string`, `output?: string` | Sync a HTML |
-| `stitch_export_framework` | `projectId: string`, `framework: string`, `output?: string` | Exporta a framework |
-| `stitch_cache_status` | - | Estado de caché |
-| `stitch_cache_clear` | - | Limpia caché |
-| `stitch_cache_sync` | `projectId: string` | Sincroniza proyecto a caché |
+| `stitch_list_projects` | `search?: string`, `json?: boolean` | Lista proyectos (filtra por ID o título; soporta modo offline) |
+| `stitch_create_project` | `title?: string` | Crea un nuevo proyecto en Stitch |
+| `stitch_generate_screen` | `prompt: string`, `projectId?: string`, `device?: 'mobile'\|'desktop'\|'tablet'`, `modelId?`, `name?` | Genera pantalla desde prompt |
+| `stitch_upload_image` | `projectId: string`, `filePath: string`, `title?`, `createScreenInstances?` | Sube una imagen o HTML a un proyecto |
+| `stitch_sync_screen` | `projectId: string`, `screenId?: string`, `output?: string` | Sync a archivos HTML locales |
+| `stitch_export_framework` | `projectId: string`, `framework: string`, `output?: string`, `routes?: string` | Exporta componentes a disco para un framework |
+| `stitch_to_storybook` | `projectId: string`, `framework?: string`, `output?: string` | Genera componentes, stories y `.storybook/` |
+| `stitch_create_design_system` | `projectId: string`, `displayName?`, `designTokens?`, `styleGuidelines?`, `theme?` | Crea un design system |
+| `stitch_list_design_systems` | `projectId: string` | Lista los design systems de un proyecto |
+| `stitch_update_design_system` | `projectId: string`, `designSystemId: string`, ... | Actualiza un design system existente |
+| `stitch_apply_design_system` | `projectId: string`, `designSystemId: string`, `screenIds` | Aplica un design system a pantallas |
+| `stitch_cache_status` | - | Estado de caché local |
+| `stitch_cache_clear` | - | Limpia caché local |
+| `stitch_cache_sync` | `projectId: string` | Sincroniza proyecto a caché offline |
 
 ### Ejemplo de uso con MCP Inspector
 
@@ -81,7 +85,7 @@ MCP_HOST=0.0.0.0 MCP_PORT=8080 stitch-mcp-cli mcp:http
 # Inspeccionar servidor MCP
 npx @modelcontextprotocol/inspector node dist/index.js
 
-# O conpnpm
+# O con pnpm
 pnpm run inspector
 ```
 
@@ -89,21 +93,26 @@ pnpm run inspector
 
 | Comando | Descripción |
 |---------|-------------|
-| `auth` | Configurar API key (encriptada) |
-| `setup` | Auto-configurar IDEs |
-| `projects` | Listar proyectos |
-| `generate` | Generar pantalla |
-| `sync` | Sync a archivos |
+| `mcp` | Iniciar servidor MCP por stdio |
+| `mcp:http` | Iniciar servidor MCP por Streamable HTTP |
+| `auth` | Configurar o verificar API key |
+| `setup` | Auto-configurar IDEs (`--editor`, `--verbose`, `--skill`, `--no-skill`) |
+| `projects` | Listar proyectos (`--json`, `--search`, `--offline`) |
+| `create-project` | Crear un nuevo proyecto en Stitch |
+| `generate` | Generar pantalla desde prompt |
+| `upload` | Subir imagen o archivo HTML a un proyecto |
+| `sync` | Sync pantallas a archivos HTML |
 | `export` | Exportar a framework |
-| `watch` | Watch mode |
-| `cache` | Gestionar caché |
+| `storybook` | Generar Storybook stories y configuración `.storybook/` |
+| `watch` | Watch mode (`stitch-mcp-cli watch <project-id>`) |
+| `cache` | Gestionar caché (`--status`, `--clear`, `--sync <id>`) |
 | `eval` | Ejecutar evaluaciones MCP |
 | `design-md` | Extraer design system a DESIGN.md |
 
 ### Auth
 
 ```bash
-# Configurar API key (se encripta automáticamente)
+# Configurar API key
 stitch-mcp-cli auth --api-key <key>
 
 # Verificar configuración
@@ -119,7 +128,7 @@ stitch-mcp-cli projects
 # Listar con formato JSON
 stitch-mcp-cli projects --json
 
-# Filtrar por nombre
+# Filtrar por nombre o ID
 stitch-mcp-cli projects --search "dashboard"
 
 # Modo offline
@@ -143,7 +152,14 @@ stitch-mcp-cli generate "Mobile navigation" --project-id <id> --device mobile
 stitch-mcp-cli sync <project-id> <screen-id> --output ./src/stitch
 
 # Sync todos los diseños de un proyecto
-stitch-mcp-cli sync --project-id <id> --output ./designs
+stitch-mcp-cli sync <project-id> --output ./designs
+```
+
+### Watch
+
+```bash
+# Observar cambios de diseño y regenerar componentes
+stitch-mcp-cli watch <project-id> --framework react --output ./src/stitch --interval 5000
 ```
 
 ### Export
