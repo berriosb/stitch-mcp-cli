@@ -1,23 +1,30 @@
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import { getStitchClient } from "../lib/stitch-client.js";
+import { resolveHtml } from "../lib/resolve-html.js";
 import { transformToFramework } from "../lib/template-engine.js";
 import { loadConfig } from "../lib/config.js";
 import { getFramework } from "../lib/framework-mapper.js";
+
+function hashContent(content: string): string {
+  return crypto.createHash("sha256").update(content).digest("hex");
+}
 
 export async function watch(
   projectId: string,
   options: { output?: string; framework?: string; interval?: number } = {}
 ) {
-  if (!projectId) {
+  if (!projectId || typeof projectId !== "string") {
     console.error("Usage: stitch-mcp-cli watch <project-id> --output ./src --framework react [--interval 5000]");
     process.exit(1);
   }
 
   const config = loadConfig();
   const outputDir = options.output || "./stitch-watch";
-  const framework = options.framework || "react";
-  const intervalMs = options.interval || config.watchInterval || 5000;
+  const framework = (options.framework || "react").toLowerCase();
+  const parsedInterval = Number(options.interval ?? config.watchInterval ?? 5000);
+  const intervalMs = Number.isFinite(parsedInterval) && parsedInterval >= 500 ? parsedInterval : 5000;
 
   const fw = getFramework(framework);
   if (!fw) {
@@ -37,45 +44,53 @@ export async function watch(
 
   const { stitch } = getStitchClient();
   const project = stitch.project(projectId);
-  let lastScreenCount = 0;
-  let lastScreenIds: string[] = [];
+  const screenHashes = new Map<string, string>();
+  let isSyncing = false;
 
   const syncScreens = async () => {
+    if (isSyncing) return;
+    isSyncing = true;
     try {
       const screens = await project.screens();
-      const currentIds = screens.map((s) => s.screenId);
+      let updatedCount = 0;
 
-      const newScreens = screens.filter((s) => !lastScreenIds.includes(s.screenId));
-
-      if (screens.length !== lastScreenCount || newScreens.length > 0) {
-        console.log(`[D] ${screens.length} screens detected`);
-
-        for (const screen of screens) {
-          const html = await screen.getHtml();
-          const componentName = `Screen${screen.screenId.slice(0, 8)}`;
-          const code = await transformToFramework({ framework, componentName, html });
-
-          const ext = fw.ext;
-          const filePath = path.join(outputDir, `${componentName}.${ext}`);
-          fs.writeFileSync(filePath, code);
+      for (const screen of screens) {
+        const html = await resolveHtml(screen);
+        const hash = hashContent(html);
+        if (screenHashes.get(screen.screenId) === hash) {
+          continue;
         }
 
-        console.log(`OK Synced ${screens.length} screens\n`);
-        lastScreenCount = screens.length;
-        lastScreenIds = currentIds;
+        const componentName = `Screen${screen.screenId.slice(0, 8)}`;
+        const code = await transformToFramework({ framework, componentName, html });
+        const filePath = path.join(outputDir, `${componentName}.${fw.ext}`);
+        fs.writeFileSync(filePath, code, "utf-8");
+        screenHashes.set(screen.screenId, hash);
+        updatedCount++;
+      }
+
+      if (updatedCount > 0) {
+        console.log(`OK Synced ${updatedCount} updated screen(s) (${screens.length} total)\n`);
       }
     } catch (error) {
       console.error("Watch error:", error instanceof Error ? error.message : error);
+    } finally {
+      isSyncing = false;
     }
   };
 
   await syncScreens();
 
-  const interval = setInterval(syncScreens, intervalMs);
+  const interval = setInterval(() => {
+    void syncScreens();
+  }, intervalMs);
 
-  process.on("SIGINT", () => {
+  const stop = () => {
     clearInterval(interval);
     console.log("\n\n-- Stopped watching");
     process.exit(0);
-  });
+  };
+
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
 }

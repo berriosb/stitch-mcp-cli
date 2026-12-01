@@ -9,8 +9,16 @@ export async function projects(options: { json?: boolean; search?: string; offli
 
   if (!online && validated.offline) {
     const cm = await getCache();
-    const cached = await cm.listProjects();
-    
+    let cached = await cm.listProjects();
+    if (validated.search) {
+      const search = validated.search.toLowerCase();
+      cached = cached.filter(
+        (p) =>
+          p.id.toLowerCase().includes(search) ||
+          p.name.toLowerCase().includes(search)
+      );
+    }
+
     if (validated.json) {
       console.log(JSON.stringify(cached, null, 2));
       return;
@@ -45,9 +53,11 @@ export async function projects(options: { json?: boolean; search?: string; offli
     let filtered = allProjects;
     if (validated.search) {
       const search = validated.search.toLowerCase();
-      filtered = allProjects.filter((p) =>
-        p.id.toLowerCase().includes(search)
-      );
+      filtered = allProjects.filter((p: any) => {
+        const id = String(p.id || "").toLowerCase();
+        const title = String(p.data?.title || p.data?.displayName || "").toLowerCase();
+        return id.includes(search) || title.includes(search);
+      });
     }
 
     if (validated.json) {
@@ -62,7 +72,9 @@ export async function projects(options: { json?: boolean; search?: string; offli
     }
 
     console.log(`Proyectos (${filtered.length}):\n`);
-    for (const project of filtered) {
+    for (const project of filtered as any[]) {
+      const title = project.data?.title || project.data?.displayName;
+      if (title) console.log(`  Título: ${title}`);
       console.log(`  ID: ${project.id}`);
       console.log(`  Project ID: ${project.projectId}\n`);
     }

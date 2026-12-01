@@ -9,7 +9,8 @@ import {
   isStorybookSupportedFramework,
   getStorybookSupportedFrameworks,
 } from "../lib/template-engine.js";
-import { getExtension, isValidFramework } from "../lib/framework-mapper.js";
+import { getExtension } from "../lib/framework-mapper.js";
+import { ensureStorybookConfig } from "../lib/export-utils.js";
 
 export async function storybook(
   projectId: string,
@@ -25,11 +26,6 @@ export async function storybook(
   const framework = (options.framework || "react").toLowerCase();
   const outputDir = options.output || "./stitch-stories";
 
-  if (!isValidFramework(framework)) {
-    console.error(`Framework inválido: ${framework}`);
-    console.error(`Frameworks válidos: ${getStorybookSupportedFrameworks().join(", ")}`);
-    process.exit(1);
-  }
   if (!isStorybookSupportedFramework(framework)) {
     console.error(
       `Framework "${framework}" no soportado para Storybook export. Soportados: ${getStorybookSupportedFrameworks().join(", ")}`
@@ -48,11 +44,13 @@ export async function storybook(
 
     console.log(`Generando Storybook stories para ${screens.length} pantallas en ${framework}...`);
 
+    const componentFramework = framework === "sveltekit" ? "svelte" : framework;
+    const compExt = getExtension(componentFramework);
+
     let written = 0;
     for (const screen of screens) {
       const html = await resolveHtml(screen);
       const componentName = `Stitch${screen.screenId.slice(0, 8)}`;
-      const compExt = getExtension(framework);
       const componentCode = await transformToFramework({
         framework,
         componentName,
@@ -70,14 +68,7 @@ export async function storybook(
     }
 
     // Write a minimal .storybook preview configuration if it doesn't exist
-    const storybookDir = path.join(outputDir, ".storybook");
-    if (!fs.existsSync(storybookDir)) {
-      fs.mkdirSync(storybookDir, { recursive: true });
-      const preview = renderPreview(framework);
-      fs.writeFileSync(path.join(storybookDir, "preview.ts"), preview);
-      const main = renderMain(framework);
-      fs.writeFileSync(path.join(storybookDir, "main.ts"), main);
-    }
+    ensureStorybookConfig(outputDir, framework);
 
     console.log(`OK Generadas ${written} stories en ${outputDir}`);
     console.log(`   Framework: ${framework}`);
@@ -89,45 +80,4 @@ export async function storybook(
     );
     process.exit(1);
   }
-}
-
-function renderPreview(framework: string): string {
-  const base = `import type { Preview } from "@storybook/${
-    framework === "nextjs" ? "react" : framework === "nuxt" ? "vue3" : framework
-  }";
-
-const preview: Preview = {
-  parameters: {
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/i,
-      },
-    },
-  },
-};
-
-export default preview;
-`;
-  return base;
-}
-
-function renderMain(framework: string): string {
-  return `import type { StorybookConfig } from "@storybook/${
-    framework === "nextjs" ? "react" : framework === "nuxt" ? "vue3" : framework
-  }-vite";
-
-const config: StorybookConfig = {
-  stories: ["../**/*.stories.@(ts|tsx|svelte)"],
-  addons: [],
-  framework: {
-    name: "${
-      framework === "nextjs" ? "@storybook/react-vite" : `@storybook/${framework}-vite`
-    }",
-    options: {},
-  },
-};
-
-export default config;
-`;
 }

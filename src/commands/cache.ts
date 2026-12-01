@@ -1,5 +1,6 @@
 import { getStitchClient } from "../lib/stitch-client.js";
 import { getCache } from "../lib/cache.js";
+import { resolveHtml } from "../lib/resolve-html.js";
 import type { CachedProject, CachedScreen } from "../types/index.js";
 
 /**
@@ -54,7 +55,7 @@ export async function cache(options: { status?: boolean; clear?: boolean; sync?:
       };
 
       for (const screen of screens) {
-        const html = await screen.getHtml();
+        const html = await resolveHtml(screen);
         cachedProject.screens.push({
           id: screen.screenId,
           screenId: screen.screenId,

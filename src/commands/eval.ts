@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { getStitchClient } from "../lib/stitch-client.js";
+import { resolveHtml } from "../lib/resolve-html.js";
 import type { EvalResult, EvalStats } from "../types/index.js";
 
 const DEFAULT_EVAL_FILE = path.join(process.cwd(), "evaluations", "stitch-mcp-eval.xml");
@@ -77,7 +78,7 @@ async function runEval(qaPairs: QAPair[]): Promise<EvalStats> {
           if (screenMatch && projMatch) {
             const project = stitch.project(projMatch[1]);
             const screen = await project.getScreen(screenMatch[1]);
-            const html = await screen.getHtml();
+            const html = await resolveHtml(screen);
             result.actualAnswer = html ? "HTML content retrieved" : "No HTML";
             result.passed = html !== undefined;
           } else {

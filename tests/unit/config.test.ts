@@ -51,8 +51,12 @@ describe("config module", () => {
       
       saveConfig({ apiKey: "test-key" });
       
-      expect(fs.mkdirSync).toHaveBeenCalledWith(expect.any(String), { recursive: true });
-      expect(fs.writeFileSync).toHaveBeenCalled();
+      expect(fs.mkdirSync).toHaveBeenCalledWith(expect.any(String), { recursive: true, mode: 0o700 });
+      expect(fs.writeFileSync).toHaveBeenCalledWith(
+        expect.any(String),
+        JSON.stringify({ apiKey: "test-key" }, null, 2),
+        { mode: 0o600 }
+      );
     });
 
     it("should write config to file", () => {
@@ -63,7 +67,8 @@ describe("config module", () => {
       
       expect(fs.writeFileSync).toHaveBeenCalledWith(
         expect.any(String),
-        JSON.stringify({ apiKey: "test-key" }, null, 2)
+        JSON.stringify({ apiKey: "test-key" }, null, 2),
+        { mode: 0o600 }
       );
     });
   });

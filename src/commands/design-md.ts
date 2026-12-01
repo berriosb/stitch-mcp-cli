@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { getStitchClient, StitchError } from "../lib/stitch-client.js";
+import { resolveHtml } from "../lib/resolve-html.js";
 import { readMetadata, writeMetadata, type StitchMetadata, type DesignTheme } from "../lib/metadata.js";
 
 const DESIGN_MD_TEMPLATE = `# Design System: {title}
@@ -236,9 +237,9 @@ export async function designMd(options: { projectId?: string; output?: string; s
 
       for (const screen of screens) {
         try {
-          const html = await screen.getHtml();
+          const html = await resolveHtml(screen);
           const screenFile = path.join(designsDir, `${screen.screenId.slice(0, 8)}.html`);
-          fs.writeFileSync(screenFile, html);
+          fs.writeFileSync(screenFile, html, "utf-8");
           console.log(`  OK ${screen.screenId.slice(0, 8)}`);
         } catch (error) {
           console.error(`  X ${screen.screenId}: ${error instanceof Error ? error.message : error}`);

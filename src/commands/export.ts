@@ -5,26 +5,7 @@ import { getStitchClient } from "../lib/stitch-client.js";
 import { resolveHtml } from "../lib/resolve-html.js";
 import { transformToFramework } from "../lib/template-engine.js";
 import { getExtension, getSupportedFrameworks, isValidFramework } from "../lib/framework-mapper.js";
-
-function routeToFilePath(route: string): string {
-  if (route === "/") return "page.tsx";
-  const clean = route.replace(/^\//, "").replace(/\/$/, "");
-  const parts = clean.split("/");
-  return [...parts, "page.tsx"].join("/");
-}
-
-function parseRoutes(routesStr: string): string[] {
-  return routesStr.split(",").map((r) => r.trim());
-}
-
-function parseRouteScreenMap(
-  routesStr: string
-): Array<{ route: string; screenId?: string }> {
-  return routesStr.split(",").map((raw) => {
-    const [route, screenId] = raw.split("=").map((s) => s.trim());
-    return { route, screenId: screenId || undefined };
-  });
-}
+import { parseRouteScreenMap, routeToFilePath } from "../lib/export-utils.js";
 
 export async function exportCmd(
   projectId: string,
